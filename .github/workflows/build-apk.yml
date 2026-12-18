@@ -47,26 +47,40 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Build release APKs (one per CPU type, much smaller)
         working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter build apk --release
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
-      - name: Check APK
+      - name: Check APKs
         run: |
-          APK="${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk"
-          ls -la "$APK"
-          unzip -tq "$APK"
-          cp "$APK" /tmp/Irisv2ray.apk
+          OUT="${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk"
+          ls -la "$OUT"
+          mkdir -p /tmp/rel
+          cp "$OUT/app-arm64-v8a-release.apk" /tmp/rel/Irisv2ray-arm64.apk
+          cp "$OUT/app-armeabi-v7a-release.apk" /tmp/rel/Irisv2ray-arm32.apk
+          for f in /tmp/rel/*.apk; do unzip -tq "$f"; done
+          (cd /tmp/rel && sha256sum *.apk | tee /tmp/sums.txt && ls -l *.apk)
+          {
+            echo "Most phones: **Irisv2ray-arm64.apk**. Old 32-bit phones: Irisv2ray-arm32.apk."
+            echo
+            echo "Check your download with SHA-256:"
+            echo '```'
+            cat /tmp/sums.txt
+            echo '```'
+          } > /tmp/notes.md
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Irisv2ray build ${{ github.run_number }}
-          files: /tmp/Irisv2ray.apk
+          body_path: /tmp/notes.md
+          files: |
+            /tmp/rel/Irisv2ray-arm64.apk
+            /tmp/rel/Irisv2ray-arm32.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: happ-clone-apk
-          path: /tmp/Irisv2ray.apk
+          path: /tmp/rel/*.apk
           compression-level: 0
